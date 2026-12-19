@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <title>A Little Christmas Magic For You</title>
+    <script src="https://cdn.jsdelivr.net/pyodide/v0.27.0/full/pyodide.js" defer></script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -526,6 +527,7 @@
         srcCanvas.height = 505;
         const srcCtx = srcCanvas.getContext("2d");
 
+        let mode = "none"; // "server" | "pyodide"
         let streaming = false;
         let lastSeq = 0;
         let hasFrame = false;
@@ -534,6 +536,189 @@
         let zoom = 1;
         let panX = 0;
         let panY = 0;
+        let pyPaused = false;
+        let pyLastMs = 0;
+        let pyRafId = 0;
+        let pyEnginePromise = null;
+        let pyEngine = null;
+
+        const isLocalHost =
+          location.hostname === "127.0.0.1" ||
+          location.hostname === "localhost" ||
+          location.hostname === "[::1]";
+
+        function waitForPyodideGlobal(timeoutMs = 20000) {
+          if (typeof window.loadPyodide === "function") return Promise.resolve();
+          return new Promise((resolve, reject) => {
+            const started = Date.now();
+            const timer = setInterval(() => {
+              if (typeof window.loadPyodide === "function") {
+                clearInterval(timer);
+                resolve();
+              } else if (Date.now() - started > timeoutMs) {
+                clearInterval(timer);
+                reject(new Error("Pyodide script failed to load"));
+              }
+            }, 60);
+          });
+        }
+
+        function initPyodideEngine() {
+          if (pyEnginePromise) return pyEnginePromise;
+          pyEnginePromise = (async () => {
+            await waitForPyodideGlobal();
+            const indexURL = "https://cdn.jsdelivr.net/pyodide/v0.27.0/full/";
+            const pyodide = await window.loadPyodide({ indexURL });
+            await pyodide.loadPackage("numpy");
+            const [santaRes, treeRes] = await Promise.all([
+              fetch("./santa.py"),
+              fetch("./christmas_tree.py"),
+            ]);
+            if (!santaRes.ok || !treeRes.ok) {
+              throw new Error("Failed to fetch Python scene files");
+            }
+            const [santaCode, treeCode] = await Promise.all([
+              santaRes.text(),
+              treeRes.text(),
+            ]);
+            pyodide.FS.writeFile("santa.py", santaCode);
+            pyodide.FS.writeFile("christmas_tree.py", treeCode);
+
+            await pyodide.runPythonAsync(`
+import numpy as np
+import christmas_tree as ct
+
+_sky = ct.SkyAct()
+_room = ct.RoomScene()
+_t = 0.0
+_rgb_buf = np.empty((ct.ROWS, ct.COLS, 3), dtype=np.uint8)
+_gid_buf = np.empty((ct.ROWS, ct.COLS), dtype=np.uint8)
+_gl_bytes = ct.GL.astype(np.uint8).tobytes()
+
+def get_meta():
+    return (int(ct.COLS), int(ct.ROWS), int(ct.CW), int(ct.CH), _gl_bytes)
+
+def show_reset():
+    global _t
+    _t = 0.0
+    _sky.reset()
+    _room.reset_gifts()
+
+def show_step(dt):
+    global _t
+    _t += dt
+    t = _t
+    fade_start = ct.ACT2_END - 1.1
+    room_t = t - fade_start
+    if t <= ct.ACT2_END:
+        _sky.step(dt, t)
+        lit_sky, gid_sky = _sky.render(t)
+    if t >= fade_start:
+        _room.step(dt, t, room_t)
+        lit_room, gid_room, _ = _room.render(t, room_t)
+    if t < fade_start:
+        lit, gid = lit_sky, gid_sky
+    elif t <= ct.ACT2_END:
+        a = (t - fade_start) / (ct.ACT2_END - fade_start)
+        a = a * a * (3.0 - 2.0 * a)
+        lit = lit_sky * (1.0 - a) + lit_room * a
+        gid = gid_room if a > 0.5 else gid_sky
+    else:
+        lit, gid = lit_room, gid_room
+    if t < 0.5:
+        lit = lit * (t / 0.5)
+    np.clip(lit, 0.0, 1.0, out=lit)
+    _rgb_buf[:] = (lit * 255.0).astype(np.uint8)
+    _gid_buf[:] = gid.astype(np.uint8)
+    return (_rgb_buf.tobytes(), _gid_buf.tobytes())
+`);
+            const metaProxy = pyodide.globals.get("get_meta")();
+            const meta = metaProxy.toJs();
+            metaProxy.destroy();
+            const cols = meta[0];
+            const rows = meta[1];
+            const cwCell = meta[2];
+            const chCell = meta[3];
+            const glMask = meta[4]; // Uint8Array: numGlyphs * chCell * cwCell
+            const frameW = cols * cwCell;
+            const frameH = rows * chCell;
+            srcCanvas.width = frameW;
+            srcCanvas.height = frameH;
+            const imgData = srcCtx.createImageData(frameW, frameH);
+            const showReset = pyodide.globals.get("show_reset");
+            const showStep = pyodide.globals.get("show_step");
+            pyEngine = { cols, rows, cwCell, chCell, glMask, frameW, frameH, imgData, showReset, showStep };
+            return pyEngine;
+          })().catch((err) => {
+            pyEnginePromise = null;
+            throw err;
+          });
+          return pyEnginePromise;
+        }
+
+        function blitCellFrame(eng, rgbBytes, gidBytes) {
+          const { cols, rows, cwCell, chCell, glMask, frameW, imgData } = eng;
+          const out = imgData.data;
+          const glyphArea = cwCell * chCell;
+          const rowStride = frameW * 4;
+          let cellIdx = 0;
+          let rgbIdx = 0;
+          for (let cy = 0; cy < rows; cy++) {
+            const baseRowY = cy * chCell;
+            for (let cx = 0; cx < cols; cx++) {
+              const r = rgbBytes[rgbIdx++];
+              const g = rgbBytes[rgbIdx++];
+              const b = rgbBytes[rgbIdx++];
+              const hr = r >> 1;
+              const hg = g >> 1;
+              const hb = b >> 1;
+              const gBase = gidBytes[cellIdx++] * glyphArea;
+              const baseX = cx * cwCell;
+              for (let gy = 0; gy < chCell; gy++) {
+                let p = (baseRowY + gy) * rowStride + baseX * 4;
+                let gOff = gBase + gy * cwCell;
+                for (let gx = 0; gx < cwCell; gx++) {
+                  if (glMask[gOff++]) {
+                    out[p] = r;
+                    out[p + 1] = g;
+                    out[p + 2] = b;
+                  } else {
+                    out[p] = hr;
+                    out[p + 1] = hg;
+                    out[p + 2] = hb;
+                  }
+                  out[p + 3] = 255;
+                  p += 4;
+                }
+              }
+            }
+          }
+          srcCtx.putImageData(imgData, 0, 0);
+          hasFrame = true;
+          paintAsciiFrame();
+        }
+
+        function pyTick(nowMs) {
+          if (!streaming || mode !== "pyodide" || !pyEngine) return;
+          if (!pyPaused) {
+            const dt = pyLastMs ? Math.min(0.08, Math.max(0.001, (nowMs - pyLastMs) / 1000)) : 0.033;
+            pyLastMs = nowMs;
+            const resProxy = pyEngine.showStep(dt);
+            const pair = resProxy.toJs();
+            resProxy.destroy();
+            blitCellFrame(pyEngine, pair[0], pair[1]);
+          } else {
+            pyLastMs = nowMs;
+          }
+          pyRafId = requestAnimationFrame(pyTick);
+        }
+
+        // Preload Python runtime in the background on hosted deployments
+        if (!isLocalHost) {
+          window.addEventListener("load", () => {
+            setTimeout(() => { initPyodideEngine().catch(() => {}); }, 400);
+          });
+        }
 
         function paintAsciiFrame() {
           if (!hasFrame) return;
@@ -663,15 +848,36 @@
           muteLabel.textContent = "Mute";
           try { bgMusic.currentTime = 0; } catch {}
           bgMusic.play().catch((err) => console.warn("Audio play failed:", err));
-          try {
-            const res = await fetch("/start", { method: "POST" });
-            if (!res.ok) throw new Error("Server unavailable");
-          } catch {
-            bgMusic.pause();
-            try { bgMusic.currentTime = 0; } catch {}
-            statusEl.textContent = "Jalankan `uv run --with numpy python server.py` lalu buka http://127.0.0.1:8765/";
-            return;
+
+          let selectedMode = null;
+          if (isLocalHost) {
+            try {
+              const res = await fetch("/start", { method: "POST" });
+              if (res.ok) selectedMode = "server";
+            } catch {}
           }
+
+          if (!selectedMode) {
+            try {
+              if (!pyEngine) {
+                statusEl.textContent = "Menyiapkan mesin animasi Natal di browser…";
+                await initPyodideEngine();
+              }
+              pyEngine.showReset();
+              selectedMode = "pyodide";
+            } catch (err) {
+              console.error(err);
+              bgMusic.pause();
+              try { bgMusic.currentTime = 0; } catch {}
+              statusEl.textContent = "Gagal memuat animasi Natal. Coba refresh halaman.";
+              return;
+            }
+          }
+
+          mode = selectedMode;
+          statusEl.textContent = "";
+          try { bgMusic.currentTime = 0; } catch {}
+          bgMusic.play().catch(() => {});
 
           dimensionUI.classList.add("is-leaving");
           landingView.classList.add("is-leaving");
@@ -681,6 +887,8 @@
             pythonView.hidden = false;
             pythonView.classList.add("is-active");
             lastSeq = 0;
+            pyPaused = false;
+            pyLastMs = 0;
             zoom = 1; panX = 0; panY = 0;
             pauseLabel.textContent = "Pause";
             if (window.innerWidth < window.innerHeight) {
@@ -689,16 +897,21 @@
             }
             if (!streaming) {
               streaming = true;
-              streamLoop();
+              if (mode === "server") streamLoop();
+              else pyRafId = requestAnimationFrame(pyTick);
             }
           });
         });
 
         async function goBack() {
           streaming = false;
+          if (pyRafId) {
+            cancelAnimationFrame(pyRafId);
+            pyRafId = 0;
+          }
           bgMusic.pause();
           try { bgMusic.currentTime = 0; } catch {}
-          fetch("/stop", { method: "POST" }).catch(() => {});
+          if (mode === "server") fetch("/stop", { method: "POST" }).catch(() => {});
           pythonView.classList.remove("is-active");
           pythonView.hidden = true;
           landingView.hidden = false;
@@ -711,18 +924,31 @@
 
         async function replayShow() {
           lastSeq = 0;
+          pyPaused = false;
+          pyLastMs = 0;
           pauseLabel.textContent = "Pause";
           try { bgMusic.currentTime = 0; } catch {}
           bgMusic.play().catch(() => {});
-          await fetch("/replay", { method: "POST" }).catch(() => {});
+          if (mode === "server") {
+            await fetch("/replay", { method: "POST" }).catch(() => {});
+          } else if (pyEngine) {
+            pyEngine.showReset();
+          }
         }
 
         async function togglePause() {
-          const res = await fetch("/pause", { method: "POST" }).catch(() => null);
-          if (res && res.ok) {
-            const data = await res.json();
-            pauseLabel.textContent = data.paused ? "Resume" : "Pause";
-            if (data.paused) bgMusic.pause();
+          if (mode === "server") {
+            const res = await fetch("/pause", { method: "POST" }).catch(() => null);
+            if (res && res.ok) {
+              const data = await res.json();
+              pauseLabel.textContent = data.paused ? "Resume" : "Pause";
+              if (data.paused) bgMusic.pause();
+              else bgMusic.play().catch(() => {});
+            }
+          } else {
+            pyPaused = !pyPaused;
+            pauseLabel.textContent = pyPaused ? "Resume" : "Pause";
+            if (pyPaused) bgMusic.pause();
             else bgMusic.play().catch(() => {});
           }
         }

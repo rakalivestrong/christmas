@@ -1,0 +1,26 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "outputDirectory": ".",
+  "rewrites": [
+    {
+      "source": "/music.mp3",
+      "destination": "/Jingle%20Bells%20-%20Instrumental%20Christmas%20Music%20%20Orchestra.mp3"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/(christmas_tree|santa).py",
+      "headers": [
+        { "key": "Content-Type", "value": "text/plain; charset=utf-8" },
+        { "key": "Cache-Control", "value": "public, max-age=3600" }
+      ]
+    },
+    {
+      "source": "/music.mp3",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=86400" }
+      ]
+    }
+  ]
+}
