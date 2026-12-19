@@ -1,0 +1,769 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>A Little Christmas Magic For You</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Allura&family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400;1,500&family=Plus+Jakarta+Sans:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+      :root {
+        --abyss: #0c050d;
+        --pearl: #fff7f4;
+        --gold: #ffd98a;
+        --rose: #ff9eb5;
+      }
+      html, body {
+        width: 100%; height: 100%; overflow: hidden;
+        background-color: #060309;
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+      }
+      .view { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; overflow: hidden; }
+      .view[hidden] { display: none; }
+
+      /* LANDING VIEW */
+      #landing-view {
+        z-index: 20; opacity: 0; visibility: hidden;
+        background: radial-gradient(circle at 68% 46%, #331024 0%, #150816 52%, #07030a 100%);
+        transition: opacity .85s cubic-bezier(.22,1,.36,1), visibility .85s linear;
+      }
+      #landing-view.is-active { opacity: 1; visibility: visible; }
+      #landing-view.is-leaving { opacity: 0; pointer-events: none; }
+      #dimension-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+      .dimension-scrim {
+        position: absolute; inset: 0; pointer-events: none;
+        background:
+          radial-gradient(58% 68% at 18% 62%, #09040cb5 0%, #09040c40 56%, #09040c00 100%),
+          linear-gradient(90deg, #08030a99 0%, #08030a28 48%, #08030a00 78%);
+      }
+      .dimension-ui {
+        position: relative; z-index: 4; pointer-events: none;
+        display: flex; flex-direction: column; justify-content: center; align-items: flex-start;
+        gap: clamp(14px, 2.2vh, 22px);
+        width: 100%; max-width: 680px; height: 100%;
+        padding: clamp(28px, 5vw, 76px) clamp(24px, 4vw, 56px) clamp(56px, 8vh, 84px);
+        transition: opacity .5s cubic-bezier(.22,1,.36,1), transform .6s cubic-bezier(.22,1,.36,1);
+      }
+      .dimension-ui.is-leaving { opacity: 0; transform: translateY(-10px); }
+      .hero-kicker {
+        letter-spacing: .28em; color: #f8dde5d6; text-shadow: 0 2px 14px #0c050ad9;
+        opacity: 0; font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+        font-size: clamp(.68rem, 1vw, .78rem); font-weight: 500;
+        animation: .9s cubic-bezier(.22,1,.36,1) .12s forwards heroRise;
+      }
+      .hero-headline {
+        letter-spacing: -.015em; color: var(--pearl); text-shadow: 0 8px 32px #070209bf;
+        text-wrap: balance; opacity: 0;
+        font-family: "Cormorant Garamond", Georgia, serif;
+        font-size: clamp(2.4rem, 4.7vw, 4.35rem); font-weight: 400; line-height: 1.07;
+        animation: 1.05s cubic-bezier(.22,1,.36,1) .26s forwards heroRise;
+      }
+      .hero-italic {
+        background: linear-gradient(115deg, #ffe2b3 0%, #fff0f4 48%, #ff8fa8 100%);
+        color: transparent; -webkit-background-clip: text; background-clip: text;
+        font-style: italic; font-weight: 500;
+      }
+      .hero-subtitle {
+        color: #f5e6e8c7; text-shadow: 0 4px 18px #07020ad9; opacity: 0; max-width: 470px;
+        font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+        font-size: clamp(.92rem, 1.3vw, 1.04rem); font-weight: 400; line-height: 1.65;
+        animation: 1.05s cubic-bezier(.22,1,.36,1) .4s forwards heroRise;
+      }
+      .hero-portal-wrap {
+        pointer-events: auto; opacity: 0; display: flex; flex-direction: column; align-items: flex-start;
+        gap: 12px; margin-top: clamp(8px, 1.8vh, 18px);
+        animation: 1.05s cubic-bezier(.22,1,.36,1) .54s forwards heroRise;
+      }
+      .portal-trigger {
+        appearance: none; cursor: pointer; min-height: 50px;
+        color: var(--pearl); letter-spacing: .22em;
+        background: #180814b0; border: 1px solid #ffd98a57; border-radius: 2px;
+        display: inline-flex; justify-content: center; align-items: center; gap: 16px;
+        padding: 15px 28px; position: relative; overflow: hidden;
+        font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+        font-size: .78rem; font-weight: 500;
+        transition: border-color .35s, background-color .35s, box-shadow .35s, transform .35s cubic-bezier(.16,1,.3,1);
+        box-shadow: 0 12px 32px -12px #ff7b9c52, inset 0 0 24px #ffd98a12;
+      }
+      .portal-trigger::before {
+        content: ""; pointer-events: none; position: absolute; inset: 0;
+        background: linear-gradient(110deg, transparent 20%, #ffd98a30 50%, transparent 80%);
+        transform: translateX(-110%); transition: transform .65s cubic-bezier(.22,1,.36,1);
+      }
+      .portal-trigger:hover::before { transform: translateX(110%); }
+      .portal-corners::before, .portal-corners::after {
+        content: ""; pointer-events: none; position: absolute; width: 7px; height: 7px;
+        border-style: solid; border-color: #ffd98ad9; transition: border-color .3s;
+      }
+      .portal-corners::before { border-width: 1px 0 0 1px; top: 4px; left: 4px; }
+      .portal-corners::after { border-width: 0 1px 1px 0; bottom: 4px; right: 4px; }
+      .portal-trigger:hover {
+        background: #2b0e1ed4; border-color: #ffd98ac7; transform: translateY(-2px);
+        box-shadow: 0 18px 38px -10px #ff7b9c6e, 0 0 24px #ffd98a38, inset 0 0 26px #ffd98a1f;
+      }
+      .portal-trigger:hover .portal-corners::before,
+      .portal-trigger:hover .portal-corners::after { border-color: #fff; }
+      .portal-trigger:active { transform: scale(.98); }
+      .portal-arrow { color: var(--gold); font-size: 1.05em; line-height: 1; transition: transform .35s cubic-bezier(.16,1,.3,1), color .35s; }
+      .portal-trigger:hover .portal-arrow { color: #fff; transform: scale(1.18); }
+      .portal-status {
+        min-height: 1.2em; color: #ffd98ad9;
+        font-family: "Cormorant Garamond", Georgia, serif;
+        font-size: 1.02rem; font-style: italic; opacity: 0; transition: opacity .35s;
+      }
+      .portal-status.is-visible { opacity: 1; }
+      .hero-footer {
+        position: fixed;
+        left: clamp(24px, 4vw, 56px);
+        bottom: max(20px, env(safe-area-inset-bottom, 20px));
+        z-index: 4; pointer-events: none; opacity: 0;
+        color: #f5e6e89e; letter-spacing: .02em;
+        font-family: "Cormorant Garamond", Georgia, serif;
+        font-size: clamp(.95rem, 1.25vw, 1.12rem); font-style: italic;
+        animation: 1.05s cubic-bezier(.22,1,.36,1) .72s forwards heroRise;
+      }
+
+      /* TRANSITION OVERLAY */
+      #transition-canvas { z-index: 30; pointer-events: none; position: fixed; inset: 0; width: 100vw; height: 100vh; }
+
+      /* PYTHON ASCII VIEW (RESPONSIVE ON ALL PHONES & DESKTOP) */
+      #python-view {
+        z-index: 10; opacity: 0;
+        background: radial-gradient(ellipse at center, #160a14 0%, #060309 75%);
+        display: flex; align-items: center; justify-content: center;
+        touch-action: none;
+        transition: opacity .9s cubic-bezier(.22,1,.36,1);
+      }
+      #python-view.is-active { opacity: 1; }
+      #py-canvas {
+        width: 100%; height: 100%; display: block; touch-action: none;
+      }
+      #scene-controls {
+        position: fixed;
+        top: max(12px, env(safe-area-inset-top, 12px));
+        left: max(12px, env(safe-area-inset-left, 12px));
+        right: max(12px, env(safe-area-inset-right, 12px));
+        z-index: 15; display: flex; flex-wrap: wrap; align-items: center; gap: 7px;
+        opacity: 0; transform: translateY(-4px); pointer-events: none;
+        transition: opacity .8s .45s, transform .8s .45s;
+      }
+      #python-view.is-active #scene-controls { opacity: 1; transform: translateY(0); }
+      .ctrl-btn {
+        pointer-events: auto;
+        appearance: none; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+        color: #ffffffcf; letter-spacing: .03em; cursor: pointer;
+        background: #0e0a0ea6; border: 1px solid #ffffff26; border-radius: 9999px;
+        display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 6px 13px;
+        font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+        font-size: .76rem; font-weight: 500;
+        transition: color .2s, border-color .2s, background-color .2s, transform .2s;
+      }
+      .ctrl-btn:hover { color: #fff; background: #1c141abf; border-color: #ffd98a75; transform: translateY(-1px); }
+      .ctrl-btn.is-on { color: #ffd98a; border-color: #ffd98a88; background: #26141fbf; }
+      #mobile-hint {
+        position: fixed; left: 50%; bottom: max(14px, env(safe-area-inset-bottom, 14px));
+        transform: translateX(-50%); z-index: 14; pointer-events: none;
+        color: #f5e6e8a6; white-space: nowrap; text-align: center;
+        font-family: "Plus Jakarta Sans", sans-serif; font-size: .7rem; letter-spacing: .04em;
+        opacity: 0; transition: opacity .6s;
+      }
+      #mobile-hint.is-visible { opacity: 1; }
+
+      @keyframes heroRise { 0% { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
+      @media (max-width: 860px) {
+        .dimension-scrim { background: linear-gradient(#08030a00 20%, #08030aa6 60%, #08030ae6 100%); }
+        .dimension-ui { max-width: 100%; justify-content: flex-end; padding: 24px 20px max(56px, env(safe-area-inset-bottom, 56px)); gap: 11px; }
+        .hero-headline { font-size: clamp(1.95rem, 8.2vw, 2.8rem); }
+        .hero-subtitle { font-size: clamp(.86rem, 3.6vw, .98rem); }
+        .hero-footer { left: 20px; right: 20px; bottom: max(14px, env(safe-area-inset-bottom, 14px)); font-size: .88rem; }
+        .ctrl-btn { min-height: 32px; padding: 5px 11px; font-size: .72rem; }
+      }
+    </style>
+  </head>
+  <body>
+    <section id="landing-view" class="view is-active" aria-label="The Christmas Dimension">
+      <canvas id="dimension-canvas" aria-hidden="true"></canvas>
+      <div class="dimension-scrim" aria-hidden="true"></div>
+
+      <main id="dimension-ui" class="dimension-ui">
+        <p class="hero-kicker">UNTUK KELUARGA BESAR TERCINTA</p>
+        <h1 class="hero-headline">
+          Selamat Hari Natal.<br />
+          Kiranya <em class="hero-italic">kasih Kristus</em> selalu menyertai kita.
+        </h1>
+        <p class="hero-subtitle">
+          Semoga damai dan sukacita Natal memenuhi hati kita serta senantiasa menyatukan keluarga kita dalam kasih-Nya.
+        </p>
+        <div class="hero-portal-wrap">
+          <button id="enter-christmas-btn" class="portal-trigger" type="button">
+            <span class="portal-corners" aria-hidden="true"></span>
+            <span class="portal-label">SALAM KASIH NATAL</span>
+            <span class="portal-arrow" aria-hidden="true">&#9825;</span>
+          </button>
+          <p id="portal-status" class="portal-status" aria-live="polite"></p>
+        </div>
+      </main>
+      <footer class="hero-footer">Tuhan Yesus memberkati kita semua, sekarang dan selamanya.</footer>
+    </section>
+
+    <canvas id="transition-canvas" aria-hidden="true"></canvas>
+
+    <audio id="bg-music" src="/music.mp3" preload="auto" loop></audio>
+
+    <section id="python-view" class="view" aria-label="Christmas Eve ASCII Animation" hidden>
+      <canvas id="py-canvas" width="960" height="505"></canvas>
+      <nav id="scene-controls" aria-label="Scene controls">
+        <button id="back-btn" class="ctrl-btn" type="button">
+          <span aria-hidden="true">&#8592;</span><span>Back</span>
+        </button>
+        <button id="replay-btn" class="ctrl-btn" type="button">
+          <span aria-hidden="true">&#8635;</span><span>Replay</span>
+        </button>
+        <button id="pause-btn" class="ctrl-btn" type="button">
+          <span id="pause-label">Pause</span>
+        </button>
+        <button id="mute-btn" class="ctrl-btn" type="button">
+          <span id="mute-label">Mute</span>
+        </button>
+        <button id="fill-btn" class="ctrl-btn" type="button">
+          <span id="fill-label">Fill</span>
+        </button>
+        <button id="rotate-btn" class="ctrl-btn" type="button">
+          <span aria-hidden="true">&#8631;</span><span id="rotate-label">Rotate</span>
+        </button>
+      </nav>
+      <div id="mobile-hint">Pinch / drag to zoom &middot; Tap Rotate for fullscreen</div>
+    </section>
+
+    <script>
+      (() => {
+        // ============================================================
+        // LANDING 3D POINSETTIA DIMENSION
+        // ============================================================
+        const dimCanvas = document.getElementById("dimension-canvas");
+        const dimCtx = dimCanvas.getContext("2d");
+        let dw = 0, dh = 0, dpr = Math.min(window.devicePixelRatio || 1, 2);
+        let mouseX = 0, mouseY = 0, targetMX = 0, targetMY = 0;
+        let landingActive = true;
+
+        const stars3D = Array.from({ length: 240 }, () => ({
+          x: (Math.random() - 0.5) * 2.4,
+          y: (Math.random() - 0.5) * 1.8,
+          z: Math.random() * 1.5 + 0.3,
+          r: Math.random() * 1.5 + 0.4,
+          phase: Math.random() * Math.PI * 2,
+          warm: Math.random() > 0.65,
+        }));
+
+        const orbs = [
+          { x: -0.38, y: -0.45, z: 0.25, r: 0.042, col: [255, 240, 244], sp: 0.7 },
+          { x: 0.42, y: -0.34, z: 0.15, r: 0.068, col: [255, 224, 232], sp: 0.5 },
+          { x: 0.68, y: -0.15, z: 0.35, r: 0.032, col: [255, 248, 235], sp: 0.9 },
+          { x: -0.15, y: -0.62, z: -0.1, r: 0.036, col: [255, 215, 195], sp: 0.6 },
+          { x: 0.55, y: 0.44, z: 0.28, r: 0.064, col: [255, 238, 242], sp: 0.65 },
+          { x: -0.52, y: 0.42, z: 0.18, r: 0.048, col: [210, 190, 200], sp: 0.55 },
+          { x: -0.12, y: 0.52, z: 0.32, r: 0.034, col: [255, 242, 228], sp: 0.8 },
+          { x: -0.72, y: -0.36, z: -0.05, r: 0.056, col: [220, 210, 220], sp: 0.45 },
+          { x: 0.32, y: -0.38, z: -0.12, r: 0.038, col: [255, 220, 180], sp: 0.75 },
+        ];
+
+        function resizeLanding() {
+          dpr = Math.min(window.devicePixelRatio || 1, 2);
+          dw = window.innerWidth;
+          dh = window.innerHeight;
+          dimCanvas.width = dw * dpr;
+          dimCanvas.height = dh * dpr;
+          dimCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+        window.addEventListener("resize", resizeLanding);
+        resizeLanding();
+
+        window.addEventListener("pointermove", (e) => {
+          targetMX = (e.clientX / Math.max(1, dw) - 0.5) * 2;
+          targetMY = (e.clientY / Math.max(1, dh) - 0.5) * 2;
+        });
+
+        function rot3D(x, y, z, rx, ry) {
+          const cy = Math.cos(ry), sy = Math.sin(ry);
+          const x1 = x * cy - z * sy, z1 = x * sy + z * cy;
+          const cx = Math.cos(rx), sx = Math.sin(rx);
+          const y2 = y * cx - z1 * sx, z2 = y * sx + z1 * cx;
+          return [x1, y2, z2];
+        }
+
+        function drawLanding(timeMs) {
+          if (!landingActive) return;
+          const t = timeMs * 0.001;
+          mouseX += (targetMX - mouseX) * 0.045;
+          mouseY += (targetMY - mouseY) * 0.045;
+
+          dimCtx.clearRect(0, 0, dw, dh);
+          const cx = dw > 860 ? dw * 0.63 : dw * 0.5;
+          const cy = dw > 860 ? dh * 0.48 : dh * 0.26;
+          const scale = Math.min(dw, dh) * (dw > 860 ? 0.44 : 0.36);
+
+          const bgGlow = dimCtx.createRadialGradient(cx, cy, 10, cx, cy, scale * 1.25);
+          bgGlow.addColorStop(0, "rgba(255, 165, 195, 0.16)");
+          bgGlow.addColorStop(0.45, "rgba(255, 200, 140, 0.06)");
+          bgGlow.addColorStop(1, "rgba(0, 0, 0, 0)");
+          dimCtx.fillStyle = bgGlow;
+          dimCtx.fillRect(0, 0, dw, dh);
+
+          for (const s of stars3D) {
+            const tw = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * 2.2 + s.phase));
+            const sx = dw * 0.5 + (s.x - mouseX * 0.04 / s.z) * dw * 0.5;
+            const sy = dh * 0.5 + (s.y - mouseY * 0.04 / s.z) * dh * 0.5;
+            dimCtx.fillStyle = s.warm
+              ? `rgba(255, 232, 185, ${tw * 0.85})`
+              : `rgba(255, 240, 250, ${tw * 0.75})`;
+            dimCtx.beginPath();
+            dimCtx.arc(sx, sy, s.r, 0, Math.PI * 2);
+            dimCtx.fill();
+          }
+
+          const rx = -0.34 + mouseY * 0.18 + Math.sin(t * 0.6) * 0.05;
+          const ry = t * 0.22 + mouseX * 0.28;
+
+          for (let r = 0; r < 3; r++) {
+            dimCtx.beginPath();
+            for (let i = 0; i <= 40; i++) {
+              const u = i / 40;
+              const ang = u * Math.PI * 1.45 + r * 2.09 + t * 0.18;
+              const rad = 0.25 + u * 0.62;
+              const px3 = Math.cos(ang) * rad;
+              const py3 = (u - 0.45) * 0.78 + Math.sin(u * 4 + r) * 0.12;
+              const pz3 = Math.sin(ang) * rad;
+              const [x, y, z] = rot3D(px3, py3, pz3, rx, ry);
+              const k = 2.4 / (2.4 - z);
+              const sx = cx + x * scale * k;
+              const sy = cy + y * scale * k;
+              if (i === 0) dimCtx.moveTo(sx, sy);
+              else dimCtx.lineTo(sx, sy);
+            }
+            dimCtx.strokeStyle = r === 0 ? "rgba(255, 217, 155, 0.34)" : "rgba(248, 221, 232, 0.26)";
+            dimCtx.lineWidth = 2.4;
+            dimCtx.stroke();
+          }
+
+          const [stX, stY] = rot3D(0, 0.12, 0, rx, ry);
+          const [sbX, sbY] = rot3D(-0.18, 1.15, -0.05, rx, ry);
+          const stemGrad = dimCtx.createLinearGradient(cx + stX * scale, cy + stY * scale, cx + sbX * scale, cy + sbY * scale);
+          stemGrad.addColorStop(0, "rgba(235, 195, 205, 0.85)");
+          stemGrad.addColorStop(1, "rgba(120, 65, 95, 0.2)");
+          dimCtx.strokeStyle = stemGrad;
+          dimCtx.lineWidth = 7;
+          dimCtx.beginPath();
+          dimCtx.moveTo(cx + stX * scale, cy + stY * scale);
+          dimCtx.lineTo(cx + sbX * scale, cy + sbY * scale);
+          dimCtx.stroke();
+
+          const petals = [];
+          const layers = [
+            { count: 7, len: 0.64, wid: 0.22, tilt: 0.28, lift: -0.02, offset: 0.0, alpha: 0.82 },
+            { count: 6, len: 0.48, wid: 0.17, tilt: 0.56, lift: -0.09, offset: 0.52, alpha: 0.90 },
+            { count: 5, len: 0.32, wid: 0.12, tilt: 0.88, lift: -0.15, offset: 0.26, alpha: 0.96 },
+          ];
+          for (const lay of layers) {
+            for (let i = 0; i < lay.count; i++) {
+              const a = (i / lay.count) * Math.PI * 2 + lay.offset;
+              const ca = Math.cos(a), sa = Math.sin(a);
+              const ptsLocal = [
+                [0, lay.lift, 0],
+                [ca * lay.len * 0.48 - sa * lay.wid, lay.lift - Math.sin(lay.tilt) * lay.len * 0.38, sa * lay.len * 0.48 + ca * lay.wid],
+                [ca * lay.len, lay.lift - Math.sin(lay.tilt) * lay.len * 0.18 + 0.06, sa * lay.len],
+                [ca * lay.len * 0.48 + sa * lay.wid, lay.lift - Math.sin(lay.tilt) * lay.len * 0.38, sa * lay.len * 0.48 - ca * lay.wid],
+              ];
+              const proj = ptsLocal.map(([px, py, pz]) => {
+                const [x, y, z] = rot3D(px, py, pz, rx, ry);
+                const k = 2.4 / (2.4 - z);
+                return [cx + x * scale * k, cy + y * scale * k, z];
+              });
+              const avgZ = proj.reduce((acc, p) => acc + p[2], 0) / proj.length;
+              petals.push({ proj, avgZ, alpha: lay.alpha, warm: i % 2 === 0 });
+            }
+          }
+          petals.sort((a, b) => a.avgZ - b.avgZ);
+
+          for (const p of petals) {
+            const [p0, p1, p2, p3] = p.proj;
+            const g = dimCtx.createLinearGradient(p0[0], p0[1], p2[0], p2[1]);
+            const light = Math.max(0.45, Math.min(1.0, 0.72 + p.avgZ * 0.45));
+            if (p.warm) {
+              g.addColorStop(0, `rgba(${Math.round(255 * light)}, ${Math.round(218 * light)}, ${Math.round(226 * light)}, ${p.alpha})`);
+              g.addColorStop(1, `rgba(${Math.round(248 * light)}, ${Math.round(182 * light)}, ${Math.round(202 * light)}, ${p.alpha * 0.85})`);
+            } else {
+              g.addColorStop(0, `rgba(${Math.round(255 * light)}, ${Math.round(238 * light)}, ${Math.round(242 * light)}, ${p.alpha})`);
+              g.addColorStop(1, `rgba(${Math.round(225 * light)}, ${Math.round(200 * light)}, ${Math.round(215 * light)}, ${p.alpha * 0.85})`);
+            }
+            dimCtx.beginPath();
+            dimCtx.moveTo(p0[0], p0[1]);
+            dimCtx.quadraticCurveTo(p1[0], p1[1], p2[0], p2[1]);
+            dimCtx.quadraticCurveTo(p3[0], p3[1], p0[0], p0[1]);
+            dimCtx.fillStyle = g;
+            dimCtx.fill();
+            dimCtx.strokeStyle = "rgba(255, 245, 240, 0.38)";
+            dimCtx.lineWidth = 1;
+            dimCtx.stroke();
+          }
+
+          const [cX, cY] = rot3D(0, -0.14, 0, rx, ry);
+          const centerX = cx + cX * scale, centerY = cy + cY * scale;
+          const coreGlow = dimCtx.createRadialGradient(centerX, centerY, 2, centerX, centerY, scale * 0.16);
+          coreGlow.addColorStop(0, "rgba(255, 244, 190, 0.95)");
+          coreGlow.addColorStop(0.5, "rgba(255, 200, 110, 0.45)");
+          coreGlow.addColorStop(1, "rgba(255, 180, 120, 0)");
+          dimCtx.fillStyle = coreGlow;
+          dimCtx.beginPath();
+          dimCtx.arc(centerX, centerY, scale * 0.16, 0, Math.PI * 2);
+          dimCtx.fill();
+
+          for (let i = 0; i < 8; i++) {
+            const a = (i / 8) * Math.PI * 2 + t * 0.3;
+            const [sx, sy] = rot3D(Math.cos(a) * 0.09, -0.22 - (i % 2) * 0.04, Math.sin(a) * 0.09, rx, ry);
+            dimCtx.strokeStyle = "rgba(255, 235, 195, 0.7)";
+            dimCtx.lineWidth = 1.4;
+            dimCtx.beginPath();
+            dimCtx.moveTo(centerX, centerY + 6);
+            dimCtx.lineTo(cx + sx * scale, cy + sy * scale);
+            dimCtx.stroke();
+            dimCtx.fillStyle = "#fff5d6";
+            dimCtx.beginPath();
+            dimCtx.arc(cx + sx * scale, cy + sy * scale, 3.2, 0, Math.PI * 2);
+            dimCtx.fill();
+          }
+
+          for (const o of orbs) {
+            const oy = o.y + Math.sin(t * o.sp + o.x * 5) * 0.045;
+            const ox = o.x + Math.cos(t * o.sp * 0.7 + o.y * 4) * 0.025;
+            const [x, y, z] = rot3D(ox, oy, o.z, rx * 0.4, ry * 0.25);
+            const k = 2.4 / (2.4 - z);
+            const px = cx + x * scale * k;
+            const py = cy + y * scale * k;
+            const pr = o.r * scale * k;
+            const sg = dimCtx.createRadialGradient(px - pr * 0.32, py - pr * 0.32, pr * 0.08, px, py, pr);
+            sg.addColorStop(0, "rgba(255, 255, 255, 0.96)");
+            sg.addColorStop(0.55, `rgba(${o.col[0]}, ${o.col[1]}, ${o.col[2]}, 0.72)`);
+            sg.addColorStop(1, `rgba(${Math.round(o.col[0]*0.45)}, ${Math.round(o.col[1]*0.4)}, ${Math.round(o.col[2]*0.48)}, 0.45)`);
+            dimCtx.fillStyle = sg;
+            dimCtx.beginPath();
+            dimCtx.arc(px, py, pr, 0, Math.PI * 2);
+            dimCtx.fill();
+          }
+
+          requestAnimationFrame(drawLanding);
+        }
+        requestAnimationFrame(drawLanding);
+
+        // ============================================================
+        // PARTICLE TRANSITION
+        // ============================================================
+        const trCanvas = document.getElementById("transition-canvas");
+        const trCtx = trCanvas.getContext("2d");
+        function runTransition(onMidpoint) {
+          trCanvas.width = window.innerWidth;
+          trCanvas.height = window.innerHeight;
+          const parts = Array.from({ length: 130 }, () => {
+            const ang = Math.random() * Math.PI * 2;
+            const spd = 2 + Math.random() * 14;
+            return {
+              x: trCanvas.width * 0.5 + (Math.random() - 0.5) * 180,
+              y: trCanvas.height * 0.5 + (Math.random() - 0.5) * 120,
+              vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd,
+              r: 1.5 + Math.random() * 3.5, gold: Math.random() > 0.35,
+            };
+          });
+          let step = 0, swapped = false;
+          function tick() {
+            step++;
+            trCtx.clearRect(0, 0, trCanvas.width, trCanvas.height);
+            const alpha = step < 22 ? step / 22 : Math.max(0, 1 - (step - 22) / 24);
+            if (step === 22 && !swapped) {
+              swapped = true;
+              onMidpoint();
+            }
+            for (const p of parts) {
+              p.x += p.vx;
+              p.y += p.vy;
+              p.vx *= 1.03;
+              p.vy *= 1.03;
+              trCtx.fillStyle = p.gold ? `rgba(255, 220, 130, ${alpha})` : `rgba(255, 248, 252, ${alpha})`;
+              trCtx.beginPath();
+              trCtx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+              trCtx.fill();
+            }
+            if (step < 48) requestAnimationFrame(tick);
+            else trCtx.clearRect(0, 0, trCanvas.width, trCanvas.height);
+          }
+          requestAnimationFrame(tick);
+        }
+
+        // ============================================================
+        // STREAM EXACT PYTHON ASCII RENDERER INTO RESPONSIVE CANVAS
+        // ============================================================
+        const landingView = document.getElementById("landing-view");
+        const dimensionUI = document.getElementById("dimension-ui");
+        const pythonView = document.getElementById("python-view");
+        const pyCanvas = document.getElementById("py-canvas");
+        const pyCtx = pyCanvas.getContext("2d");
+        const statusEl = document.getElementById("portal-status");
+        const pauseLabel = document.getElementById("pause-label");
+        const bgMusic = document.getElementById("bg-music");
+        const muteBtn = document.getElementById("mute-btn");
+        const muteLabel = document.getElementById("mute-label");
+        const fillBtn = document.getElementById("fill-btn");
+        const fillLabel = document.getElementById("fill-label");
+        const rotateBtn = document.getElementById("rotate-btn");
+        const mobileHint = document.getElementById("mobile-hint");
+
+        const srcCanvas = document.createElement("canvas");
+        srcCanvas.width = 960;
+        srcCanvas.height = 505;
+        const srcCtx = srcCanvas.getContext("2d");
+
+        let streaming = false;
+        let lastSeq = 0;
+        let hasFrame = false;
+        let rotate90 = false;
+        let fillMode = false;
+        let zoom = 1;
+        let panX = 0;
+        let panY = 0;
+
+        function paintAsciiFrame() {
+          if (!hasFrame) return;
+          const viewDpr = Math.min(window.devicePixelRatio || 1, 2);
+          const vw = Math.max(1, pythonView.clientWidth || window.innerWidth);
+          const vh = Math.max(1, pythonView.clientHeight || window.innerHeight);
+          const cw = Math.round(vw * viewDpr);
+          const ch = Math.round(vh * viewDpr);
+          if (pyCanvas.width !== cw || pyCanvas.height !== ch) {
+            pyCanvas.width = cw;
+            pyCanvas.height = ch;
+          }
+
+          const sw = srcCanvas.width;
+          const sh = srcCanvas.height;
+          const effW = rotate90 ? sh : sw;
+          const effH = rotate90 ? sw : sh;
+          const baseScale = fillMode
+            ? Math.max(cw / effW, ch / effH)
+            : Math.min(cw / effW, ch / effH);
+          const drawScale = baseScale * zoom;
+
+          pyCtx.setTransform(1, 0, 0, 1, 0, 0);
+          pyCtx.clearRect(0, 0, cw, ch);
+          pyCtx.translate(cw * 0.5 + panX * viewDpr, ch * 0.5 + panY * viewDpr);
+          if (rotate90) pyCtx.rotate(Math.PI * 0.5);
+          pyCtx.scale(drawScale, drawScale);
+
+          // Anti-alias when shrinking onto small phone screens so thin ASCII strokes stay legible; crisp pixel-art on desktop
+          const smooth = drawScale < 1.25;
+          pyCtx.imageSmoothingEnabled = smooth;
+          if (smooth) pyCtx.imageSmoothingQuality = "high";
+          pyCtx.drawImage(srcCanvas, -sw * 0.5, -sh * 0.5);
+          pyCtx.setTransform(1, 0, 0, 1, 0, 0);
+        }
+
+        window.addEventListener("resize", () => {
+          if (!pythonView.hidden) paintAsciiFrame();
+        });
+
+        async function streamLoop() {
+          while (streaming) {
+            try {
+              const res = await fetch(`/frame?after=${lastSeq}`, { cache: "no-store" });
+              if (!streaming) break;
+              if (res.status === 200) {
+                const seqHdr = res.headers.get("X-Frame-Seq");
+                if (seqHdr) lastSeq = parseInt(seqHdr, 10) || lastSeq;
+                const blob = await res.blob();
+                if (!streaming) break;
+                const bmp = await createImageBitmap(blob);
+                if (srcCanvas.width !== bmp.width || srcCanvas.height !== bmp.height) {
+                  srcCanvas.width = bmp.width;
+                  srcCanvas.height = bmp.height;
+                }
+                srcCtx.drawImage(bmp, 0, 0);
+                bmp.close();
+                hasFrame = true;
+                paintAsciiFrame();
+              }
+            } catch {
+              await new Promise((r) => setTimeout(r, 150));
+            }
+          }
+        }
+
+        // Touch pinch-to-zoom, drag-to-pan, and double-tap reset
+        const pointers = new Map();
+        let lastPinchDist = 0;
+        let lastTapAt = 0;
+
+        pyCanvas.addEventListener("pointerdown", (e) => {
+          pyCanvas.setPointerCapture(e.pointerId);
+          pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          if (pointers.size === 1) {
+            const now = Date.now();
+            if (now - lastTapAt < 280) {
+              zoom = zoom > 1.1 ? 1 : 2.0;
+              if (zoom === 1) { panX = 0; panY = 0; }
+              paintAsciiFrame();
+              lastTapAt = 0;
+            } else {
+              lastTapAt = now;
+            }
+          } else if (pointers.size === 2) {
+            const pts = Array.from(pointers.values());
+            lastPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+          }
+        });
+
+        pyCanvas.addEventListener("pointermove", (e) => {
+          if (!pointers.has(e.pointerId)) return;
+          const prev = pointers.get(e.pointerId);
+          const dx = e.clientX - prev.x;
+          const dy = e.clientY - prev.y;
+          pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+          if (pointers.size === 1 && (zoom > 1.02 || fillMode)) {
+            panX += dx;
+            panY += dy;
+            paintAsciiFrame();
+          } else if (pointers.size === 2) {
+            const pts = Array.from(pointers.values());
+            const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+            if (lastPinchDist > 0) {
+              zoom = Math.max(1, Math.min(3.8, zoom * (dist / lastPinchDist)));
+              if (zoom <= 1.01) { zoom = 1; panX = 0; panY = 0; }
+              paintAsciiFrame();
+            }
+            lastPinchDist = dist;
+          }
+        });
+
+        const endPointer = (e) => {
+          pointers.delete(e.pointerId);
+          if (pointers.size < 2) lastPinchDist = 0;
+        };
+        pyCanvas.addEventListener("pointerup", endPointer);
+        pyCanvas.addEventListener("pointercancel", endPointer);
+
+        document.getElementById("enter-christmas-btn").addEventListener("click", async () => {
+          statusEl.textContent = "Membuka animasi Natal…";
+          statusEl.classList.add("is-visible");
+          // Start audio synchronously inside the click gesture so browsers allow autoplay
+          bgMusic.muted = false;
+          muteBtn.classList.remove("is-on");
+          muteLabel.textContent = "Mute";
+          try { bgMusic.currentTime = 0; } catch {}
+          bgMusic.play().catch((err) => console.warn("Audio play failed:", err));
+          try {
+            const res = await fetch("/start", { method: "POST" });
+            if (!res.ok) throw new Error("Server unavailable");
+          } catch {
+            bgMusic.pause();
+            try { bgMusic.currentTime = 0; } catch {}
+            statusEl.textContent = "Jalankan `uv run --with numpy python server.py` lalu buka http://127.0.0.1:8765/";
+            return;
+          }
+
+          dimensionUI.classList.add("is-leaving");
+          landingView.classList.add("is-leaving");
+          runTransition(() => {
+            landingActive = false;
+            landingView.hidden = true;
+            pythonView.hidden = false;
+            pythonView.classList.add("is-active");
+            lastSeq = 0;
+            zoom = 1; panX = 0; panY = 0;
+            pauseLabel.textContent = "Pause";
+            if (window.innerWidth < window.innerHeight) {
+              mobileHint.classList.add("is-visible");
+              setTimeout(() => mobileHint.classList.remove("is-visible"), 4500);
+            }
+            if (!streaming) {
+              streaming = true;
+              streamLoop();
+            }
+          });
+        });
+
+        async function goBack() {
+          streaming = false;
+          bgMusic.pause();
+          try { bgMusic.currentTime = 0; } catch {}
+          fetch("/stop", { method: "POST" }).catch(() => {});
+          pythonView.classList.remove("is-active");
+          pythonView.hidden = true;
+          landingView.hidden = false;
+          landingView.classList.remove("is-leaving");
+          dimensionUI.classList.remove("is-leaving");
+          statusEl.classList.remove("is-visible");
+          landingActive = true;
+          requestAnimationFrame(drawLanding);
+        }
+
+        async function replayShow() {
+          lastSeq = 0;
+          pauseLabel.textContent = "Pause";
+          try { bgMusic.currentTime = 0; } catch {}
+          bgMusic.play().catch(() => {});
+          await fetch("/replay", { method: "POST" }).catch(() => {});
+        }
+
+        async function togglePause() {
+          const res = await fetch("/pause", { method: "POST" }).catch(() => null);
+          if (res && res.ok) {
+            const data = await res.json();
+            pauseLabel.textContent = data.paused ? "Resume" : "Pause";
+            if (data.paused) bgMusic.pause();
+            else bgMusic.play().catch(() => {});
+          }
+        }
+
+        muteBtn.addEventListener("click", () => {
+          bgMusic.muted = !bgMusic.muted;
+          muteBtn.classList.toggle("is-on", bgMusic.muted);
+          muteLabel.textContent = bgMusic.muted ? "Unmute" : "Mute";
+        });
+
+        fillBtn.addEventListener("click", () => {
+          fillMode = !fillMode;
+          zoom = 1; panX = 0; panY = 0;
+          fillBtn.classList.toggle("is-on", fillMode);
+          fillLabel.textContent = fillMode ? "Fit" : "Fill";
+          paintAsciiFrame();
+        });
+
+        rotateBtn.addEventListener("click", () => {
+          rotate90 = !rotate90;
+          zoom = 1; panX = 0; panY = 0;
+          rotateBtn.classList.toggle("is-on", rotate90);
+          paintAsciiFrame();
+        });
+
+        document.getElementById("back-btn").addEventListener("click", goBack);
+        document.getElementById("replay-btn").addEventListener("click", replayShow);
+        document.getElementById("pause-btn").addEventListener("click", togglePause);
+
+        window.addEventListener("keydown", (e) => {
+          if (pythonView.hidden) return;
+          if (e.code === "Space") {
+            e.preventDefault();
+            togglePause();
+          } else if (e.key.toLowerCase() === "r") {
+            replayShow();
+          } else if (e.key === "Escape") {
+            goBack();
+          }
+        });
+      })();
+    </script>
+  </body>
+</html>
